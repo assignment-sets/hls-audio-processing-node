@@ -1,7 +1,14 @@
 import { S3Client } from '@aws-sdk/client-s3';
 
-export const s3Client = new S3Client({
-  region: process.env.AWS_REGION,
-});
+// Evaluate dynamically when needed
+export const getS3Client = () => {
+  if (!process.env.AWS_REGION) {
+    throw new Error(
+      'CRITICAL: AWS_REGION is not defined in environment variables.',
+    );
+  }
 
-export const BUCKET_NAME = process.env.S3_BUCKET_NAME;
+  return new S3Client({
+    region: process.env.AWS_REGION,
+  });
+};
