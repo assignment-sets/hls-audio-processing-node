@@ -1,28 +1,23 @@
-import {
-  S3Client,
-  GetObjectCommand,
-  PutObjectCommand,
-} from '@aws-sdk/client-s3';
+import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
-import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import { pipeline } from 'stream/promises';
 import crypto from 'crypto';
-import { s3Client, BUCKET_NAME } from './lib/s3.client';
+import { getS3Client } from './lib/s3.client';
 
-// Use the local binary so you don't have to install ffmpeg on your dev machine manually
 ffmpeg.setFfmpegPath(ffmpegInstaller.path);
-
-const s3 = s3Client;
-const BUCKET = BUCKET_NAME!;
-const WEBHOOK_URL = process.env.WEBHOOK_URL!;
 
 export const processAudioToHls = async (
   trackId: string,
   rawAudioKey: string,
-) => {
+): Promise<string> => {
+  const s3 = getS3Client();
+  const BUCKET = process.env.S3_BUCKET_NAME;
+
+  if (!BUCKET) throw new Error('CRITICAL: S3_BUCKET_NAME is missing!');
+
   const tmpId = crypto.randomUUID();
   const inputPath = path.join('/tmp', `${tmpId}_input`);
   const outputDir = path.join('/tmp', `${tmpId}_output`);
@@ -32,7 +27,7 @@ export const processAudioToHls = async (
     if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
 
     // 2. Download raw audio from S3
-    console.log(`Downloading ${rawAudioKey} from S3...`);
+    console.log(`Downloading ${rawAudioKey} from S3 bucket: ${BUCKET}...`);
     const { Body } = await s3.send(
       new GetObjectCommand({ Bucket: BUCKET, Key: rawAudioKey }),
     );
@@ -48,14 +43,13 @@ export const processAudioToHls = async (
 
     await new Promise<void>((resolve, reject) => {
       ffmpeg(inputPath)
-        // -map 0:a is CRITICAL: it prevents FFmpeg from crashing if the audio file has embedded album art (which it treats as video)
         .addOptions([
           '-map 0:a',
           '-c:a aac',
           '-b:a 128k',
           '-f hls',
-          '-hls_time 10', // 10 second chunks
-          '-hls_list_size 0', // Keep all chunks in the playlist
+          '-hls_time 10',
+          '-hls_list_size 0',
           '-hls_segment_filename',
           path.join(outputDir, 'chunk_%03d.ts'),
         ])
@@ -84,29 +78,14 @@ export const processAudioToHls = async (
       );
     }
 
+    // 5. Build and return the absolute master playlist URL
     const finalUrl = `https://${BUCKET}.s3.${process.env.AWS_REGION}.amazonaws.com/${s3OutputDir}/${m3u8Filename}`;
-
-    // 5. Fire Success Webhook to Main App
-    await axios.post(WEBHOOK_URL, {
-      trackId,
-      status: 'ready',
-      audioUrl: finalUrl,
-    });
+    return finalUrl;
   } catch (error: any) {
-    console.error('Processing failed:', error);
-
-    // Fire Failure Webhook
-    await axios
-      .post(WEBHOOK_URL, {
-        trackId,
-        status: 'failed',
-        error: error.message,
-      })
-      .catch(() => console.error('Failed to send failure webhook'));
-
-    throw error; // Let BullMQ handle retries
+    console.error('Processing error:', error.message);
+    throw error;
   } finally {
-    // Cleanup Temp Files
+    // Clean up temp local workspace
     if (fs.existsSync(inputPath)) fs.unlinkSync(inputPath);
     if (fs.existsSync(outputDir))
       fs.rmSync(outputDir, { recursive: true, force: true });
