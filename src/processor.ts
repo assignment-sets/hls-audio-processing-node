@@ -47,6 +47,7 @@ export const processAudioToHls = async (
           '-map 0:a',
           '-c:a aac',
           '-b:a 128k',
+          '-threads 2', // Hard cap CPU utilization per FFmpeg instance to avoid starvation
           '-f hls',
           '-hls_time 10',
           '-hls_list_size 0',
@@ -59,23 +60,35 @@ export const processAudioToHls = async (
         .run();
     });
 
-    // 4. Upload HLS files back to S3
+    // 4. Upload HLS files back to S3 in Batches
     console.log(`Uploading HLS files to S3...`);
     const files = fs.readdirSync(outputDir);
     const s3OutputDir = `processed-tracks/${trackId}`;
 
-    for (const file of files) {
-      const filePath = path.join(outputDir, file);
-      const isM3u8 = file.endsWith('.m3u8');
+    // Bulk uploads with a safety batch limit of 5 to maximize throughput without overloading network sockets
+    const BATCH_SIZE = 5;
 
-      await s3.send(
-        new PutObjectCommand({
-          Bucket: BUCKET,
-          Key: `${s3OutputDir}/${file}`,
-          Body: fs.createReadStream(filePath),
-          ContentType: isM3u8 ? 'application/vnd.apple.mpegurl' : 'video/MP2T',
-        }),
-      );
+    for (let i = 0; i < files.length; i += BATCH_SIZE) {
+      const batchFiles = files.slice(i, i + BATCH_SIZE);
+
+      const uploadPromises = batchFiles.map((file) => {
+        const filePath = path.join(outputDir, file);
+        const isM3u8 = file.endsWith('.m3u8');
+
+        return s3.send(
+          new PutObjectCommand({
+            Bucket: BUCKET,
+            Key: `${s3OutputDir}/${file}`,
+            Body: fs.createReadStream(filePath),
+            ContentType: isM3u8
+              ? 'application/vnd.apple.mpegurl'
+              : 'video/MP2T',
+          }),
+        );
+      });
+
+      // Execute this small chunk of uploads simultaneously
+      await Promise.all(uploadPromises);
     }
 
     // 5. Build and return the absolute master playlist URL
