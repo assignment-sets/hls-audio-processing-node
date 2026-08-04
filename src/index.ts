@@ -19,7 +19,7 @@ interface TranscodePayload {
 
 const WEBHOOK_URL =
   process.env.WEBHOOK_URL ||
-  'http://localhost:5000/api/track/webhook/transcode';
+  'http://localhost:5000/api/v1/track/webhook/transcode';
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
 
 // Declare worker references globally so they can be monitored or shut down cleanly later
