@@ -1,3 +1,5 @@
+import './lib/datadog.tracer.js';
+
 import dotenv from 'dotenv';
 dotenv.config();
 import { Worker, Job } from 'bullmq';
