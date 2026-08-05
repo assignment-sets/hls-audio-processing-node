@@ -1,5 +1,4 @@
 import { GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
-import ffmpegInstaller from '@ffmpeg-installer/ffmpeg';
 import fs from 'fs';
 import path from 'path';
 import { pipeline } from 'stream/promises';
@@ -84,7 +83,7 @@ export const processAudioToHls = async (
     );
 
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn(ffmpegInstaller.path, args);
+      const proc = spawn('ffmpeg', args);
 
       let stderr = '';
       proc.stderr.on('data', (chunk) => {
