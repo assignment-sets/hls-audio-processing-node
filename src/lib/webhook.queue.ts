@@ -1,5 +1,5 @@
 import { Queue } from 'bullmq';
-import { redisConfig } from './redis.config';
+import { redisConfig } from './redis.config.js';
 
 export enum WebhookStatus {
   SUCCESS = 'success',

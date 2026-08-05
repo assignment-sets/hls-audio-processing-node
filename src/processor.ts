@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { pipeline } from 'stream/promises';
 import crypto from 'crypto';
-import { getS3Client } from './lib/s3.client';
+import { getS3Client } from './lib/s3.client.js';
 import { spawn } from 'child_process';
 
 // Standard 3-rung audio ABR ladder

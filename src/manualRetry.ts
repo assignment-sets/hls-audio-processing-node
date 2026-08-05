@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { webhookQueue } from './lib/webhook.queue';
+import { webhookQueue } from './lib/webhook.queue.js';
 
 async function previewAndRetryFailedWebhooks() {
   try {

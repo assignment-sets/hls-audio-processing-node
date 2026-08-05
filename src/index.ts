@@ -4,14 +4,14 @@ import dotenv from 'dotenv';
 dotenv.config();
 import { Worker, Job } from 'bullmq';
 import axios from 'axios';
-import { processAudioToHls } from './processor';
-import { verifyS3Connection } from './lib/s3.client';
-import { redisConfig, verifyRedisConnection } from './lib/redis.config';
+import { processAudioToHls } from './processor.js';
+import { verifyS3Connection } from './lib/s3.client.js';
+import { redisConfig, verifyRedisConnection } from './lib/redis.config.js';
 import {
   webhookQueue,
   type WebhookPayload,
   WebhookStatus,
-} from './lib/webhook.queue';
+} from './lib/webhook.queue.js';
 
 interface TranscodePayload {
   trackId: string;
